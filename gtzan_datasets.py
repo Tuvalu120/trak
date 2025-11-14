@@ -38,6 +38,7 @@ class GTZANImageDataset(Dataset):
 class GTZANWaveDataset(Dataset):
     def __init__(self, root):
         self._samples = []
+        self._samples_names = []
 
         genres_names = sorted([
             "blues", "classical", "country", "disco", "hiphop",
@@ -52,6 +53,7 @@ class GTZANWaveDataset(Dataset):
             for file in os.listdir(genre_path):
                 if file.endswith(".wav"):
                     self._samples.append((os.path.join(genre_path, file), genre))
+                    self._samples_names.append(file[:-4])
 
     def __len__(self):
         return len(self._samples)
@@ -60,8 +62,12 @@ class GTZANWaveDataset(Dataset):
         TARGET_LEN = 3309
         path, label = self._samples[index]
         label = torch.tensor(self._genre_to_idx[label])
-        label = torch.nn.functional.one_hot(label, 10).to(torch.float32)
+
         waveform, sample_rate = torchaudio.load(path)
         mel_spectogram = torchaudio.transforms.MelSpectrogram(sample_rate, n_fft=512, n_mels=64, hop_length=256)(waveform)
-        mel_spectogram = F.pad(mel_spectogram, (TARGET_LEN - mel_spectogram.size(2), 0))
-        return mel_spectogram, label
+        if (mel_spectogram.max(dim=0).values == 0.0).any():
+            mel_spectogram = torch.tensor(np.random.uniform(0, 1, (1, 64, 3309)))
+        else:
+            mel_spectogram = F.pad(mel_spectogram, (TARGET_LEN - mel_spectogram.size(2), 0))
+        name = self._samples_names[index]
+        return mel_spectogram, label, name
